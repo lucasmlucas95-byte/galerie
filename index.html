@@ -18,7 +18,7 @@
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #scr{position:fixed;inset:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:none;touch-action:pan-y}
-header{position:sticky;top:0;z-index:3;padding:calc(env(safe-area-inset-top) + 8px) 16px 10px;background:var(--bar);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);display:flex;align-items:flex-end;gap:12px}
+header{touch-action:manipulation;position:sticky;top:0;z-index:3;padding:calc(env(safe-area-inset-top) + 8px) 16px 10px;background:var(--bar);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);display:flex;align-items:flex-end;gap:12px}
 header div{flex:1}
 h1{margin:0;font-size:32px;line-height:1.1;font-weight:700;letter-spacing:-.01em;display:inline-block}
 #dt{margin:2px 0 0;color:var(--mute);font-size:14px;font-weight:600}
@@ -156,8 +156,9 @@ nav span{cursor:pointer}
       <h3>Pendant le tour</h3>
       <ol>
         <li>La galerie s'ouvre tout en bas, sur les photos les plus récentes. Laissez-la ainsi.</li>
-        <li>Le spectateur nomme sa carte. Tenez l'écran vers vous et faites un <b>appui long sur le titre « Photos »</b>.</li>
-        <li>Une fausse recherche s'ouvre. Touchez la valeur puis la couleur, ou tapez un raccourci : <b>c</b> cœur, <b>k</b> carreau, <b>p</b> pique, <b>t</b> trèfle (ex. « 10k », « vp », « ac »). L'écran revient seul à la galerie.</li>
+        <li>Le spectateur nomme sa carte. Entrez-la avec l'une des deux méthodes ci-dessous.</li>
+        <li><b>Méthode invisible (double toucher) :</b> touchez deux fois rapidement le titre « Photos ». Rien ne s'affiche. Imaginez l'écran, entre le titre et les onglets du bas, découpé en 3 colonnes et 5 lignes : cases 1 à 3 sur la première ligne, 4 à 6 sur la deuxième, etc. Touchez la case de la valeur (1 = As, 11 = Valet, 12 = Dame, 13 = Roi ; la case 14 ou 15 annule). Puis touchez le quart d'écran de la couleur : haut gauche ♠, haut droite ♥, bas gauche ♣, bas droite ♦. Le spectateur peut regarder : les photos ne bougent pas. Faites-le en vue normale, avant de dézoomer.</li>
+        <li><b>Méthode recherche (appui long) :</b> tenez l'écran vers vous et faites un appui long sur le titre « Photos ». Une fausse recherche s'ouvre. Touchez la valeur puis la couleur, ou tapez un raccourci : <b>c</b> cœur, <b>k</b> carreau, <b>p</b> pique, <b>t</b> trèfle (ex. « 10k », « vp », « ac »). L'écran revient seul à la galerie.</li>
         <li><b>Signal secret :</b> le nombre de photos en bas de la galerie augmente de 1 quand la carte est prête. S'il baisse de 1, la saisie n'a pas été comprise : recommencez.</li>
         <li>Montrez la galerie : des photos ordinaires. Pincez pour dézoomer. Les premiers crans sont normaux, puis le dézoom devient continu et la carte se dessine doucement au rythme de vos doigts.</li>
         <li>Pincez pour zoomer à nouveau : les photos redeviennent ordinaires.</li>
@@ -276,7 +277,7 @@ function apply(c){
   for(let i=0;i<W*H;i++){
     const x=i%W,y=(i/W)|0,near=new Set();
     for(let dy=-R;dy<=0;dy++)for(let dx=-R;dx<=R;dx++){if(dy===0&&dx>=0)break;const xx=x+dx,yy=y+dy;if(xx>=0&&xx<W&&yy>=0)near.add(pick[yy*W+xx])}
-    if(d[i*4+3]<110){let p,k=0;do{p=(Math.random()*n)|0}while(near.has(p)&&++k<30);pick[i]=p;use[p]++;S.tiles[S.face+i]={p,c:null};continue}
+    if(d[i*4+3]<110){const old=S.tiles[S.face+i];let p=old&&old.p<n?old.p:-1,k=0;if(p<0)do{p=(Math.random()*n)|0}while(near.has(p)&&++k<30);pick[i]=p;use[p]++;S.tiles[S.face+i]={p,c:null};continue}
     const t=[d[i*4],d[i*4+1],d[i*4+2]],tl=lum(t);let best=0,bd=Infinity;
     for(let j=0;j<n;j++){if(near.has(j))continue;const a=S.lib[j].avg;const dd=(3*(lum(a)-tl)**2+(a[0]-t[0])**2+(a[1]-t[1])**2+(a[2]-t[2])**2)/1000+use[j]*PEN+Math.random()*4;if(dd<bd){bd=dd;best=j}}
     pick[i]=best;use[best]++;S.tiles[S.face+i]={p:best,c:t.join(',')};
@@ -409,6 +410,25 @@ const relabel=()=>document.querySelectorAll('#vals button').forEach(b=>b.textCon
 const openSec=()=>{selR=null;document.querySelectorAll('#vals button').forEach(b=>b.classList.remove('on'));$('q').value='';$('sec').hidden=false;$('q').focus()};
 const closeSec=()=>{$('q').blur();$('sec').hidden=true};
 hold($('ti'),600,openSec);
+
+/* mode secret par double toucher : rien ne s'affiche.
+   1er toucher = valeur (écran découpé en 3 colonnes x 5 lignes, cases 1 à 13 ; 14 ou 15 annule)
+   2e toucher = couleur (quart d'écran : haut gauche pique, haut droite cœur, bas gauche trèfle, bas droite carreau) */
+let tap0=0,sec2=null,secT;
+$('ti').addEventListener('pointerup',()=>{const t=Date.now();if(t-tap0<400){tap0=0;startSecret()}else tap0=t});
+function startSecret(){if(S.view!=='a'||S.selMode||!$('sec').hidden)return;clearTimeout(secT);sec2={r:null};secT=setTimeout(()=>sec2=null,20000)}
+function zone(x,y){
+  const top=document.querySelector('header').getBoundingClientRect().bottom,bot=document.querySelector('nav div').getBoundingClientRect().top;
+  if(y<top||y>bot)return null;
+  const c=clamp(Math.floor(x/(innerWidth/3)),0,2),r=clamp(Math.floor((y-top)/((bot-top)/5)),0,4);
+  return{n:r*3+c+1,q:(y<(top+bot)/2?0:2)+(x<innerWidth/2?0:1)};
+}
+document.addEventListener('click',e=>{
+  if(!sec2)return;const z=zone(e.clientX,e.clientY);if(!z)return;
+  e.preventDefault();e.stopPropagation();
+  if(sec2.r==null){if(z.n>13){sec2=null;clearTimeout(secT);return}sec2.r=RANKS[z.n-1];return}
+  const c={r:sec2.r,s:['S','H','C','D'][z.q]};sec2=null;clearTimeout(secT);S.sig=1;apply(c);
+},true);
 $('qx').onclick=closeSec;
 $('sf').addEventListener('submit',e=>{e.preventDefault();const v=$('q').value;closeSec();if(v.trim())reveal(v)});
 $('vals').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;selR=b.dataset.r;document.querySelectorAll('#vals button').forEach(x=>x.classList.toggle('on',x===b))});
