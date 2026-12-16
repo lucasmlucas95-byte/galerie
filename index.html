@@ -63,6 +63,10 @@ nav span.on{background:light-dark(#fff,#48484a);box-shadow:0 1px 4px rgba(0,0,0,
 #set li{margin:0 0 8px}
 #pv{display:block;margin:12px auto 0;width:100%;max-width:240px;border-radius:10px;image-rendering:pixelated}
 #prog{font-weight:600;color:var(--ink)}
+.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
+label.btn{position:relative}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 24px);transform:translateX(-50%);z-index:9;background:rgba(0,0,0,.82);color:#fff;padding:12px 18px;border-radius:14px;font-weight:600;font-size:15px;max-width:90vw;text-align:center}
+#toast[hidden]{display:none}
 @media (prefers-reduced-motion:reduce){#g i.f::after{transition:none}}
 </style>
 </head>
@@ -96,7 +100,7 @@ nav span.on{background:light-dark(#fff,#48484a);box-shadow:0 1px 4px rgba(0,0,0,
       <h3>1. Vos photos</h3>
       <p>Chargez 40 à 300 de vos vraies photos pour que la galerie paraisse authentique. Elles restent sur ce téléphone et ne sont envoyées nulle part. Sans vos photos, l'application utilise des images de démonstration dessinées.</p>
       <div class="row">
-        <label class="btn main">Ajouter des photos<input id="fp" type="file" accept="image/*" multiple hidden></label>
+        <label class="btn main">Ajouter des photos<input id="fp" class="vh" type="file" accept="image/*" multiple></label>
         <button class="btn" id="clr" type="button">Effacer mes photos</button>
       </div>
       <p id="libn" style="margin:10px 0 0"></p>
@@ -136,6 +140,7 @@ nav span.on{background:light-dark(#fff,#48484a);box-shadow:0 1px 4px rgba(0,0,0,
   </div>
 </section>
 
+<div id="toast" hidden></div>
 <script>
 {
 const $=i=>document.getElementById(i);
@@ -291,15 +296,30 @@ hold($('n'),900,openSet);
 $('close').onclick=()=>{$('set').hidden=true;ls.set('vu','1');scr.scrollTop=scr.scrollHeight};
 function libInfo(){$('libn').textContent=S.user.length?`${S.user.length} de vos photos sont chargées.`:'Photos de démonstration utilisées pour le moment.'}
 function rebuild(){S.lib=S.user.length?S.user:S.demo;S.sig=0;base();render();setLvl(S.lvl);libInfo()}
+const toast=(t,ms)=>{const e=$('toast');e.textContent=t;e.hidden=false;clearTimeout(toast.t);if(ms)toast.t=setTimeout(()=>e.hidden=true,ms)};
+async function decode(f){
+  if(window.createImageBitmap){try{return await createImageBitmap(f)}catch(e){}}
+  const u=URL.createObjectURL(f);try{return await loadImg(u)}finally{URL.revokeObjectURL(u)}
+}
+let busy=false;
 $('fp').addEventListener('change',async e=>{
-  const fs=[...e.target.files];let k=0;
+  const fs=[...e.target.files];e.target.value='';
+  if(!fs.length||busy)return;busy=true;
+  let k=0,ok=0;toast(`Import de ${fs.length} photos…`);
   for(const f of fs){
-    $('libn').innerHTML=`<span id="prog">Import ${++k} sur ${fs.length}…</span>`;
-    try{const u=URL.createObjectURL(f);const img=await loadImg(u);URL.revokeObjectURL(u);const c=square(img,300),a=avg(c),b=await toBlob(c);await tx('readwrite',s=>s.add({blob:b,avg:a}));S.user.push({url:URL.createObjectURL(b),avg:a})}catch(err){}
+    k++;toast(`Import ${k} sur ${fs.length}…`);
+    try{
+      const img=await decode(f);const c=square(img,300);img.close&&img.close();
+      const a=avg(c),b=await toBlob(c);if(!b)throw 0;
+      const buf=await b.arrayBuffer();await tx('readwrite',st=>st.add({buf,avg:a}));
+      S.user.push({url:URL.createObjectURL(b),avg:a});ok++;
+    }catch(err){}
+    if(k%10===0)await new Promise(r=>setTimeout(r,0));
   }
-  e.target.value='';rebuild();
+  busy=false;rebuild();
+  toast(ok===fs.length?`${ok} photos ajoutées.`:`${ok} photos ajoutées, ${fs.length-ok} illisibles.`,3500);
 });
-$('clr').onclick=async()=>{await tx('readwrite',s=>s.clear());S.user=[];rebuild()};
+$('clr').onclick=async()=>{await tx('readwrite',s=>s.clear());S.user=[];rebuild();toast('Vos photos ont été effacées.',2500)};
 $('wr').addEventListener('input',e=>$('wo').textContent=e.target.value);
 $('wr').addEventListener('change',e=>{S.W=+e.target.value;ls.set('W',S.W);rebuild()});
 $('fig').addEventListener('change',e=>{S.fig=e.target.value;ls.set('fig',S.fig);relabel();if(S.card)apply(S.card)});
@@ -314,7 +334,7 @@ $('tb').onclick=()=>{const c=reveal($('tn').value);const pv=$('pv');if(!c){$('ts
   S.demo=await demo();
   await idb();
   const rows=await tx('readonly',s=>s.getAll())||[];
-  S.user=rows.map(r=>({url:URL.createObjectURL(r.blob),avg:r.avg}));
+  S.user=rows.map(r=>({url:URL.createObjectURL(r.blob||new Blob([r.buf],{type:'image/jpeg'})),avg:r.avg}));
   rebuild();
   if(location.hash==='#reglages'||!ls.get('vu'))openSet();
 })();
